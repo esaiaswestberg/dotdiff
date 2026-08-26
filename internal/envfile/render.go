@@ -9,16 +9,24 @@ func Sync(env, example *File) (result *File, dropped []string) {
 
 	lines := make([]Line, 0, len(example.Lines))
 	for _, l := range example.Lines {
-		if value, ok := values[l.Key]; l.IsAssignment() && ok {
-			lines = append(lines, assignment(l.Prefix, l.Key, value))
-			continue
+		switch {
+		case l.IsAssignment():
+			if value, ok := values[l.Key]; ok {
+				lines = append(lines, assignment(l.Prefix, l.Key, value))
+				continue
+			}
+		case l.IsCommentedAssignment():
+			if value, ok := values[l.CommentedKey]; ok {
+				lines = append(lines, assignment(l.CommentedPrefix, l.CommentedKey, value))
+				continue
+			}
 		}
 		lines = append(lines, l)
 	}
 
-	kept := example.Values()
+	kept := example.DocumentedKeys()
 	for _, key := range env.Keys() {
-		if _, ok := kept[key]; !ok {
+		if !kept[key] {
 			dropped = append(dropped, key)
 		}
 	}
