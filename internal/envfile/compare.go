@@ -25,7 +25,7 @@ func (d Diff) InSync() bool {
 func Compare(env, example *File) Diff {
 	return Diff{
 		MissingFromEnv:     missing(example, env),
-		MissingFromExample: missing(env, example),
+		MissingFromExample: missingFromExample(env, example),
 		EnvDuplicates:      env.Duplicates(),
 		ExampleDuplicates:  example.Duplicates(),
 	}
@@ -38,6 +38,21 @@ func missing(from, in *File) []string {
 	var keys []string
 	for _, key := range from.Keys() {
 		if _, ok := present[key]; !ok {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// missingFromExample is like missing, but a key documented in example as a
+// commented-out assignment (e.g. "# KEY=VALUE") counts as present: the
+// example still declares the key, it's just disabled by default.
+func missingFromExample(env, example *File) []string {
+	documented := example.DocumentedKeys()
+
+	var keys []string
+	for _, key := range env.Keys() {
+		if !documented[key] {
 			keys = append(keys, key)
 		}
 	}

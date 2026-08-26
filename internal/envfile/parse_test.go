@@ -47,6 +47,45 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
+func TestParseCommentedAssignment(t *testing.T) {
+	tests := []struct {
+		name   string
+		raw    string
+		key    string
+		prefix string
+		value  string
+	}{
+		{name: "plain", raw: "# FOO=bar", key: "FOO", prefix: "FOO", value: "bar"},
+		{name: "no space", raw: "#FOO=bar", key: "FOO", prefix: "FOO", value: "bar"},
+		{name: "export", raw: "# export FOO=bar", key: "FOO", prefix: "export FOO", value: "bar"},
+		{name: "value contains equals", raw: "# FOO=a=b", key: "FOO", prefix: "FOO", value: "a=b"},
+		{name: "empty value", raw: "# FOO=", key: "FOO", prefix: "FOO", value: ""},
+		{name: "section header", raw: "# Section"},
+		{name: "url with query string", raw: "# see https://example.com?a=b"},
+		{name: "prose with equals", raw: "# TODO fix this=value"},
+		{name: "indented", raw: "   # BAR=baz", key: "BAR", prefix: "BAR", value: "baz"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := parseLine(tt.raw)
+
+			if got.CommentedKey != tt.key {
+				t.Errorf("CommentedKey = %q, want %q", got.CommentedKey, tt.key)
+			}
+			if got.CommentedPrefix != tt.prefix {
+				t.Errorf("CommentedPrefix = %q, want %q", got.CommentedPrefix, tt.prefix)
+			}
+			if got.CommentedValue != tt.value {
+				t.Errorf("CommentedValue = %q, want %q", got.CommentedValue, tt.value)
+			}
+			if got.Key != "" || got.Prefix != "" || got.Value != "" {
+				t.Errorf("active fields should stay empty for a comment, got Key=%q Prefix=%q Value=%q", got.Key, got.Prefix, got.Value)
+			}
+		})
+	}
+}
+
 func TestParseBytesRoundTrip(t *testing.T) {
 	tests := []struct {
 		name string

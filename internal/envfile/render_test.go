@@ -33,6 +33,51 @@ func TestSyncPreservesEmptyValuesFromEnv(t *testing.T) {
 	}
 }
 
+func TestSyncActivatesCommentedExampleKey(t *testing.T) {
+	env := ParseBytes([]byte("# Comment\nENV_KEY=SAMPLE_VALUE\n"))
+	example := ParseBytes([]byte("# Comment\n# ENV_KEY=SAMPLE_VALUE\n"))
+
+	result, dropped := Sync(env, example)
+
+	want := "# Comment\nENV_KEY=SAMPLE_VALUE\n"
+	if got := string(result.Bytes()); got != want {
+		t.Errorf("Sync = %q, want %q", got, want)
+	}
+	if len(dropped) != 0 {
+		t.Errorf("dropped = %v, want none", dropped)
+	}
+}
+
+func TestSyncPrefersEnvValueOverCommentedPlaceholder(t *testing.T) {
+	env := ParseBytes([]byte("ENV_KEY=real_value\n"))
+	example := ParseBytes([]byte("# ENV_KEY=placeholder\n"))
+
+	result, dropped := Sync(env, example)
+
+	want := "ENV_KEY=real_value\n"
+	if got := string(result.Bytes()); got != want {
+		t.Errorf("Sync = %q, want %q", got, want)
+	}
+	if len(dropped) != 0 {
+		t.Errorf("dropped = %v, want none", dropped)
+	}
+}
+
+func TestSyncLeavesCommentedExampleKeyAloneWhenEnvLacksIt(t *testing.T) {
+	env := ParseBytes([]byte("OTHER=one\n"))
+	example := ParseBytes([]byte("# ENV_KEY=placeholder\nOTHER=\n"))
+
+	result, dropped := Sync(env, example)
+
+	want := "# ENV_KEY=placeholder\nOTHER=one\n"
+	if got := string(result.Bytes()); got != want {
+		t.Errorf("Sync = %q, want %q", got, want)
+	}
+	if len(dropped) != 0 {
+		t.Errorf("dropped = %v, want none", dropped)
+	}
+}
+
 func TestSyncKeepsValuesContainingEquals(t *testing.T) {
 	env := ParseBytes([]byte("DSN=user=me;pass=secret\n"))
 	example := ParseBytes([]byte("DSN=\n"))
@@ -144,5 +189,27 @@ func TestCompareInSync(t *testing.T) {
 
 	if diff := Compare(env, example); !diff.InSync() {
 		t.Errorf("InSync = false, diff = %+v", diff)
+	}
+}
+
+func TestCompareTreatsCommentedExampleKeyAsPresent(t *testing.T) {
+	env := ParseBytes([]byte("ENV_KEY=value\n"))
+	example := ParseBytes([]byte("# ENV_KEY=placeholder\n"))
+
+	diff := Compare(env, example)
+
+	if len(diff.MissingFromExample) != 0 {
+		t.Errorf("MissingFromExample = %v, want none", diff.MissingFromExample)
+	}
+}
+
+func TestCompareStillFlagsCommentedEnvKeyAsMissing(t *testing.T) {
+	env := ParseBytes([]byte("# ENV_KEY=value\n"))
+	example := ParseBytes([]byte("ENV_KEY=\n"))
+
+	diff := Compare(env, example)
+
+	if !slices.Equal(diff.MissingFromEnv, []string{"ENV_KEY"}) {
+		t.Errorf("MissingFromEnv = %v, want [ENV_KEY]", diff.MissingFromEnv)
 	}
 }
